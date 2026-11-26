@@ -140,3 +140,45 @@ def dbt_energy() -> DockerOperator:
             "+int_consommation_electricite_iris_2025",
         ]
     )
+
+
+def backup() -> DockerOperator:
+    root = os.environ["GEODATALAB_ROOT"]
+    return DockerOperator(
+        task_id="sauvegarder",
+        image="docker:27.5.1-cli",
+        command=literal(["sh", f"{root}/docker/postgres/backup.sh", "/backups"]),
+        user=f"{os.environ['GEODATALAB_HOST_UID']}:{os.environ['GEODATALAB_DOCKER_GID']}",
+        environment={
+            "COMPOSE_PROJECT_NAME": os.environ["GEODATALAB_COMPOSE_PROJECT"],
+            "GEODATALAB_DB_ENV_FILE": "/run/secrets/geodatalab_config",
+            "DOCKER_CONFIG": "/tmp/docker-config",
+        },
+        mounts=literal(
+            [
+                Mount(source=root, target=root, type="bind", read_only=True),
+                Mount(
+                    source=os.environ["GEODATALAB_BACKUP_DIR"],
+                    target="/backups",
+                    type="bind",
+                ),
+                Mount(
+                    source=os.environ["GEODATALAB_DB_ENV_FILE"],
+                    target="/run/secrets/geodatalab_config",
+                    type="bind",
+                    read_only=True,
+                ),
+                Mount(
+                    source="/var/run/docker.sock",
+                    target="/var/run/docker.sock",
+                    type="bind",
+                ),
+            ]
+        ),
+        mount_tmp_dir=False,
+        auto_remove="force",
+        do_xcom_push=False,
+        retries=0,
+        pool="geodatalab_pipeline",
+        pool_slots=2,
+    )

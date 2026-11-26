@@ -14,6 +14,7 @@ sys.path.insert(0, "/opt/airflow/dags")
 
 import geodatalab_tasks
 import ingestion_batch
+import full_pipeline
 import sauvegarde
 from dbt_build import dag as dbt_build
 from ingestions_et_dbt import dag
@@ -109,6 +110,22 @@ class ParallelIngestionTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
+    def test_full_pipeline_waits_for_every_import_before_build_and_backup(self):
+        pipeline = full_pipeline.dag
+        files = list(Path("/opt/airflow/ingestion-config").glob("*.json"))
+        build = pipeline.get_task("construire_et_tester_dbt")
+        self.assertEqual(
+            build.upstream_task_ids, {f"ingestion_{path.stem}" for path in files}
+        )
+        self.assertEqual(build.command, ["build"])
+        self.assertEqual(build.trigger_rule, "all_success")
+        backup = pipeline.get_task("sauvegarder")
+        self.assertEqual(backup.upstream_task_ids, {build.task_id})
+        self.assertEqual(backup.trigger_rule, "all_success")
+        self.assertEqual(backup.pool, "geodatalab_pipeline")
+        self.assertEqual(backup.pool_slots, 2)
+        self.assertEqual(pipeline.max_active_tasks, 2)
+
     def test_full_dbt_build_runs_independently_with_pipeline_lock(self):
         task = dbt_build.get_task("construire_et_tester_dbt")
         self.assertEqual(task.command, ["build"])

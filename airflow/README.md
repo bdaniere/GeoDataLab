@@ -12,6 +12,7 @@ production.
 | --- | --- | --- |
 | `ingestion_batch` | Ingère toutes les configurations JSON disponibles, avec un parallélisme limité. | Manuelle |
 | `dbt_build` | Construit et teste l'ensemble du projet dbt sans relancer les ingestions. | Manuelle |
+| `full_pipeline` | Enchaîne toutes les ingestions, le build dbt complet et une sauvegarde. | Manuelle |
 | `ingestions_et_dbt` | Ingère séquentiellement les données chaleur, gaz et électricité, puis lance une sélection de modèles et tests dbt. | Manuelle |
 | `sauvegarde_postgis` | Sauvegarde la base de données métier. | Manuelle |
 
@@ -150,6 +151,23 @@ Il ne s'agit pas d'un `dbt build` de tout le projet : les autres modèles peuven
 rester anciens. En particulier, `stg_gaz` utilise la source distincte
 `imope_gaz`, et non le fichier gaz chargé par ce DAG.
 
+### `full_pipeline`
+
+Ce DAG exécute les mêmes ingestions que `ingestion_batch`, puis lance le build
+dbt complet et enfin la sauvegarde. Le build ne démarre que si tous les imports
+réussissent ; la sauvegarde ne démarre que si le build réussit. Les imports
+restent limités à deux tâches en parallèle.
+
+Il est manuel : le démarrage de Docker ne le déclenche pas automatiquement et
+ne restaure pas automatiquement une sauvegarde. Ne lancez pas d'autres DAGs
+d'ingestion, de build ou de sauvegarde simultanément : le pool limite les
+écritures concurrentes, mais ne verrouille pas le pipeline entre ses étapes.
+
+Ce pipeline respecte les modes des configurations. Notamment, si les tables
+IMOPE existent déjà, leur configuration `create` échouera ; le build et la
+sauvegarde ne seront pas lancés. Consultez les logs et vérifiez l'état de la
+base avant toute reprise.
+
 ### `dbt_build`
 
 Ce DAG exécute `dbt build` sur l'ensemble du projet, sans télécharger ni
@@ -199,6 +217,20 @@ Le script ne supprime ni n'écrase une base existante. Il restaure sans les
 propriétaires ni privilèges d'origine, puis vérifie PostGIS et compte les
 tables par schéma. En cas d'échec, une base partielle peut rester présente.
 Comparez ensuite les tables et nombres de lignes attendus avec la base métier.
+
+Pour restaurer explicitement dans la base métier configurée par `POSTGRES_DB` :
+
+```bash
+sh docker/postgres/restore.sh "$PWD/backups/NOM_DU_FICHIER.dump" --main
+```
+
+**Cette commande remplace les objets présents dans l'archive.** Arrêtez les
+DAGs et autres clients qui accèdent à la base avant de la lancer et choisissez
+une sauvegarde correspondant aux données souhaitées. La restauration utilise
+une transaction PostgreSQL ; une erreur annule la transaction. Elle ne
+supprime pas nécessairement les objets absents de l'archive : ceux-ci peuvent
+empêcher la restauration, qui échoue alors sans les effacer. Vérifiez la base
+et les journaux en cas d'échec.
 
 ## Exploitation et dépannage
 
