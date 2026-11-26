@@ -131,17 +131,6 @@ def dbt_operator(command: list[str]) -> DockerOperator:
     )
 
 
-def dbt_energy() -> DockerOperator:
-    return dbt_operator(
-        [
-            "build",
-            "--select",
-            "+int_consommation_froid_chaud_iris_2025",
-            "+int_consommation_electricite_iris_2025",
-        ]
-    )
-
-
 def backup_database() -> DockerOperator:
     root = os.environ["GEODATALAB_ROOT"]
     return DockerOperator(

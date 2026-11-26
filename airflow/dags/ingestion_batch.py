@@ -13,7 +13,7 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     max_active_tasks=2,
-    tags=["ingestion", "apprentissage"],
+    tags=["ingestion"],
 ) as dag:
     create_ingestion_tasks(
         prepare_ingestions(), configurations(Path("/opt/airflow/ingestion-config"))

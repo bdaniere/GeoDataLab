@@ -17,7 +17,6 @@ import full_pipeline
 import geodatalab_tasks
 import ingestion_batch
 from dbt_build import dag as dbt_build
-from ingestions_et_dbt import dag
 
 
 class SourceCheckTests(unittest.TestCase):
@@ -145,43 +144,14 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(task.pool_slots, 2)
         self.assertEqual(task.retries, 0)
 
-    def test_dbt_waits_for_three_sequential_ingestions(self):
-        self.assertEqual(
-            dag.get_task("ingestion_gaz").upstream_task_ids, {"verifier_gaz"}
-        )
-        self.assertEqual(
-            dag.get_task("verifier_gaz").upstream_task_ids, {"ingestion_chaleur"}
-        )
-        self.assertEqual(
-            dag.get_task("verifier_electricite").upstream_task_ids,
-            {"ingestion_gaz"},
-        )
-        self.assertEqual(
-            dag.get_task("ingestion_electricite").upstream_task_ids,
-            {"verifier_electricite"},
-        )
-        self.assertEqual(
-            dag.get_task("construire_et_tester_dbt").upstream_task_ids,
-            {"ingestion_electricite"},
-        )
-        self.assertEqual(dag.get_task("ingestion_gaz").retries, 0)
-
-    def test_dbt_builds_both_ingested_energy_models(self):
-        self.assertEqual(
-            dag.get_task("construire_et_tester_dbt").command,
-            [
-                "build",
-                "--select",
-                "+int_consommation_froid_chaud_iris_2025",
-                "+int_consommation_electricite_iris_2025",
-            ],
-        )
-
     def test_ingestion_uses_postgres_container_port(self):
-        environment = dag.get_task("ingestion_gaz").environment
+        ingestion = ingestion_batch.dag.get_task(
+            "ingestion_consommation_gaz_iris_2025"
+        )
+        environment = ingestion.environment
         self.assertEqual(environment["POSTGRES_PORT"], "5432")
-        self.assertEqual(dag.get_task("ingestion_gaz").pool_slots, 2)
-        self.assertEqual(dag.get_task("construire_et_tester_dbt").pool_slots, 2)
+        self.assertEqual(ingestion.pool_slots, 1)
+        self.assertEqual(dbt_build.get_task("construire_et_tester_dbt").pool_slots, 2)
         self.assertEqual(backup_database.dag.get_task("backup_database").pool_slots, 2)
 
 

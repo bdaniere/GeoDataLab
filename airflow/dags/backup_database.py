@@ -11,6 +11,6 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     default_args={"retries": 0},
-    tags=["backup", "apprentissage"],
+    tags=["backup"],
 ) as dag:
     backup_database()
