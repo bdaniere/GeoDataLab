@@ -11,13 +11,13 @@ models:
         columns: [id]
 
       - type : foreign_key
-        columns: [parcelle_id]
-        to: ref('int_parcelles')
+        columns: [commune_id]
+        to: ref('int_communes')
         to_columns: [id]
 
       - type : foreign_key
-        columns: [commune_id]
-        to: ref('int_communes')
+        columns: [parcelle_id]
+        to: ref('int_parcelles')
         to_columns: [id]
 
     columns:

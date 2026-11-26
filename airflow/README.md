@@ -11,10 +11,11 @@ production.
 | DAG | Rôle | Exécution |
 | --- | --- | --- |
 | `ingestion_batch` | Ingère toutes les configurations JSON disponibles, avec un parallélisme limité. | Manuelle |
+| `dbt_build` | Construit et teste l'ensemble du projet dbt sans relancer les ingestions. | Manuelle |
 | `ingestions_et_dbt` | Ingère séquentiellement les données chaleur, gaz et électricité, puis lance une sélection de modèles et tests dbt. | Manuelle |
 | `sauvegarde_postgis` | Sauvegarde la base de données métier. | Manuelle |
 
-Les trois DAGs sont sans calendrier (`schedule=None`) et sans rattrapage.
+Les DAGs sont sans calendrier (`schedule=None`) et sans rattrapage.
 Ils ne sont donc pas lancés automatiquement. Le détail de chacun est présenté
 dans la section [Fonctionnement des DAGs](#fonctionnement-des-dags).
 
@@ -148,6 +149,26 @@ doivent déjà exister : ce DAG ne les ingère pas.
 Il ne s'agit pas d'un `dbt build` de tout le projet : les autres modèles peuvent
 rester anciens. En particulier, `stg_gaz` utilise la source distincte
 `imope_gaz`, et non le fichier gaz chargé par ce DAG.
+
+### `dbt_build`
+
+Ce DAG exécute `dbt build` sur l'ensemble du projet, sans télécharger ni
+importer de données. Les sources nécessaires doivent déjà être présentes :
+lancez `ingestion_batch` au préalable et vérifiez sa réussite. dbt construit
+les modèles et exécute leurs tests en respectant les dépendances ; un échec
+est visible dans les logs Airflow et peut empêcher les modèles dépendants
+d'être construits. Certains modèles peuvent donc avoir été mis à jour même si
+le DAG échoue.
+
+Le profil `config/dbt/profiles.yml` configure quatre threads dbt : les modèles
+et tests indépendants peuvent être exécutés en parallèle par dbt. Ce sont des
+threads, pas quatre processus Airflow ni une réservation de cœurs CPU.
+L'exécution peut solliciter fortement PostgreSQL et l'espace disque.
+
+Les clés étrangères des modèles intermediate sont déclarées dans l'ordre
+alphabétique des tables référencées. Cet ordre commun limite les interblocages
+PostgreSQL lors de leur création en parallèle ; conservez-le en ajoutant des
+contraintes.
 
 ### `sauvegarde_postgis`
 

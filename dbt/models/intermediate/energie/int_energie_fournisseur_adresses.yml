@@ -16,12 +16,12 @@ models:
       - type: primary_key
         columns: [energie_fournisseur_id, adresse_id]
       - type: foreign_key
-        columns: [energie_fournisseur_id]
-        to: ref('int_energie_fournisseur')
-        to_columns: [id]
-      - type: foreign_key
         columns: [adresse_id]
         to: ref('int_adresses')
+        to_columns: [id]
+      - type: foreign_key
+        columns: [energie_fournisseur_id]
+        to: ref('int_energie_fournisseur')
         to_columns: [id]
 
     columns:

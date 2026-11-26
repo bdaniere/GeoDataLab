@@ -14,13 +14,13 @@ models:
       - type: primary_key
         columns: [numero_dpe, adresse_id]
       - type: foreign_key
-        columns: [numero_dpe]
-        to: ref('int_dpe')
-        to_columns: [numero_dpe]
-      - type: foreign_key
         columns: [adresse_id]
         to: ref('int_adresses')
         to_columns: [id]
+      - type: foreign_key
+        columns: [numero_dpe]
+        to: ref('int_dpe')
+        to_columns: [numero_dpe]
 
     columns:
       - name: numero_dpe

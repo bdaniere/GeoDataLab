@@ -11,13 +11,13 @@ models:
         columns: [id]
 
       - type: foreign_key
-        columns: [commune_id]
-        to: ref('int_communes')
+        columns: [ban_id]
+        to: ref('int_ban')
         to_columns: [id]
 
       - type: foreign_key
-        columns: [ban_id]
-        to: ref('int_ban')
+        columns: [commune_id]
+        to: ref('int_communes')
         to_columns: [id]
 
     columns:

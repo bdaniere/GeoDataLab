@@ -90,18 +90,13 @@ def prepare_ingestions() -> DockerOperator:
     )
 
 
-def dbt_energy() -> DockerOperator:
+def dbt_operator(command: list[str]) -> DockerOperator:
     root = os.environ["GEODATALAB_ROOT"]
     return DockerOperator(
         task_id="construire_et_tester_dbt",
         image=os.environ["GEODATALAB_DBT_IMAGE"],
         entrypoint=["python", "/usr/config/dbt/run_with_env.py"],
-        command=[
-            "build",
-            "--select",
-            "+int_consommation_froid_chaud_iris_2025",
-            "+int_consommation_electricite_iris_2025",
-        ],
+        command=command,
         network_mode=os.environ["GEODATALAB_NETWORK"],
         environment={
             "DBT_PROFILES_DIR": "/usr/config/dbt",
@@ -133,4 +128,15 @@ def dbt_energy() -> DockerOperator:
         retries=0,
         pool="geodatalab_pipeline",
         pool_slots=2,
+    )
+
+
+def dbt_energy() -> DockerOperator:
+    return dbt_operator(
+        [
+            "build",
+            "--select",
+            "+int_consommation_froid_chaud_iris_2025",
+            "+int_consommation_electricite_iris_2025",
+        ]
     )
