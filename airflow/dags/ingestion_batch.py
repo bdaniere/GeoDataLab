@@ -5,8 +5,8 @@ from pathlib import Path
 
 from airflow.sdk import DAG
 from geodatalab_tasks import (
-    ingestion,
     check_source,
+    ingestion,
     prepare_ingestions,
     read_configuration,
 )
