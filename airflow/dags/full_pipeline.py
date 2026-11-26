@@ -2,7 +2,7 @@ from datetime import datetime
 from pathlib import Path
 
 from airflow.sdk import DAG
-from geodatalab_tasks import backup, dbt_operator, prepare_ingestions
+from geodatalab_tasks import backup_database, dbt_operator, prepare_ingestions
 from ingestion_helpers import configurations, create_ingestion_tasks
 
 with DAG(
@@ -14,7 +14,7 @@ with DAG(
     max_active_runs=1,
     max_active_tasks=2,
     default_args={"retries": 0},
-    tags=["ingestion", "dbt", "sauvegarde"],
+    tags=["ingestion", "dbt", "backup"],
 ) as dag:
     imports = create_ingestion_tasks(
         prepare_ingestions(), configurations(Path("/opt/airflow/ingestion-config"))
@@ -22,4 +22,4 @@ with DAG(
     build = dbt_operator(["build"])
     for import_task in imports:
         import_task >> build
-    build >> backup()
+    build >> backup_database()

@@ -14,7 +14,7 @@ production.
 | `dbt_build` | Construit et teste l'ensemble du projet dbt sans relancer les ingestions. | Manuelle |
 | `full_pipeline` | Enchaîne toutes les ingestions, le build dbt complet et une sauvegarde. | Manuelle |
 | `ingestions_et_dbt` | Ingère séquentiellement les données chaleur, gaz et électricité, puis lance une sélection de modèles et tests dbt. | Manuelle |
-| `sauvegarde_postgis` | Sauvegarde la base de données métier. | Manuelle |
+| `backup_database` | Sauvegarde la base de données métier. | Manuelle |
 
 Les DAGs sont sans calendrier (`schedule=None`) et sans rattrapage.
 Ils ne sont donc pas lancés automatiquement. Le détail de chacun est présenté
@@ -188,7 +188,7 @@ alphabétique des tables référencées. Cet ordre commun limite les interblocag
 PostgreSQL lors de leur création en parallèle ; conservez-le en ajoutant des
 contraintes.
 
-### `sauvegarde_postgis`
+### `backup_database`
 
 Ce DAG crée une archive PostgreSQL au format personnalisé dans `backups/` par
 défaut, ou dans le chemin défini par `GEODATALAB_BACKUP_DIR`. L'archive est

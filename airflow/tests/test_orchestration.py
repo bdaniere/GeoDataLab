@@ -12,10 +12,10 @@ from airflow.sdk import DAG
 
 sys.path.insert(0, "/opt/airflow/dags")
 
+import backup_database
+import full_pipeline
 import geodatalab_tasks
 import ingestion_batch
-import full_pipeline
-import sauvegarde
 from dbt_build import dag as dbt_build
 from ingestions_et_dbt import dag
 
@@ -86,12 +86,16 @@ class ParallelIngestionTests(unittest.TestCase):
                 task = dag.get_task(f"ingestion_{path.stem}")
                 self.assertEqual(task.pool_slots, 1)
                 self.assertIn(f"verifier_{path.stem}", task.upstream_task_ids)
-                self.assertIn(hashlib.sha256(path.read_bytes()).hexdigest(), task.command)
+                self.assertIn(
+                    hashlib.sha256(path.read_bytes()).hexdigest(), task.command
+                )
         self.assertEqual(dag.max_active_tasks, 2)
         self.assertEqual(dag.get_task("preparer_ingestions").pool_slots, 2)
 
     def test_potentially_overlapping_destinations_are_serialized(self):
-        with DAG(dag_id="test_collision", start_date=datetime(2026, 1, 1), schedule=None) as dag:
+        with DAG(
+            dag_id="test_collision", start_date=datetime(2026, 1, 1), schedule=None
+        ) as dag:
             ingestion_batch.create_ingestion_tasks(
                 geodatalab_tasks.prepare_ingestions(),
                 [
@@ -100,13 +104,19 @@ class ParallelIngestionTests(unittest.TestCase):
                     ("other.json", "different", "c"),
                 ],
             )
-        self.assertIn("ingestion_first", dag.get_task("ingestion_second").upstream_task_ids)
-        self.assertNotIn("ingestion_first", dag.get_task("ingestion_other").upstream_task_ids)
+        self.assertIn(
+            "ingestion_first", dag.get_task("ingestion_second").upstream_task_ids
+        )
+        self.assertNotIn(
+            "ingestion_first", dag.get_task("ingestion_other").upstream_task_ids
+        )
 
     def test_empty_configuration_directory_is_rejected(self):
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(ValueError, "Aucune configuration"):
-                ingestion_batch.configurations(Path(directory))
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            self.assertRaisesRegex(ValueError, "Aucune configuration"),
+        ):
+            ingestion_batch.configurations(Path(directory))
 
 
 class PipelineTests(unittest.TestCase):
@@ -119,7 +129,7 @@ class PipelineTests(unittest.TestCase):
         )
         self.assertEqual(build.command, ["build"])
         self.assertEqual(build.trigger_rule, "all_success")
-        backup = pipeline.get_task("sauvegarder")
+        backup = pipeline.get_task("backup_database")
         self.assertEqual(backup.upstream_task_ids, {build.task_id})
         self.assertEqual(backup.trigger_rule, "all_success")
         self.assertEqual(backup.pool, "geodatalab_pipeline")
@@ -172,7 +182,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(environment["POSTGRES_PORT"], "5432")
         self.assertEqual(dag.get_task("ingestion_gaz").pool_slots, 2)
         self.assertEqual(dag.get_task("construire_et_tester_dbt").pool_slots, 2)
-        self.assertEqual(sauvegarde.dag.get_task("sauvegarder").pool_slots, 2)
+        self.assertEqual(backup_database.dag.get_task("backup_database").pool_slots, 2)
 
 
 if __name__ == "__main__":

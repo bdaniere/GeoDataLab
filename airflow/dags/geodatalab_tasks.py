@@ -142,10 +142,10 @@ def dbt_energy() -> DockerOperator:
     )
 
 
-def backup() -> DockerOperator:
+def backup_database() -> DockerOperator:
     root = os.environ["GEODATALAB_ROOT"]
     return DockerOperator(
-        task_id="sauvegarder",
+        task_id="backup_database",
         image="docker:27.5.1-cli",
         command=literal(["sh", f"{root}/docker/postgres/backup.sh", "/backups"]),
         user=f"{os.environ['GEODATALAB_HOST_UID']}:{os.environ['GEODATALAB_DOCKER_GID']}",
