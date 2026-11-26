@@ -15,7 +15,7 @@ with DAG(
     max_active_runs=1,
     default_args={"retries": 0},
     tags=["sauvegarde", "apprentissage"],
-):
+) as dag:
     DockerOperator(
         task_id="sauvegarder",
         image="docker:27.5.1-cli",
@@ -51,4 +51,5 @@ with DAG(
         auto_remove="force",
         do_xcom_push=False,
         pool="geodatalab_pipeline",
+        pool_slots=2,
     )

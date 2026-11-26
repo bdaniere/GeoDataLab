@@ -1,18 +1,21 @@
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
 import requests
-from airflow.sdk.definitions.timetables.simple import NullTimetable
+from airflow.sdk import DAG
 
 sys.path.insert(0, "/opt/airflow/dags")
 
 import geodatalab_tasks
+import ingestion_batch
+import sauvegarde
 from ingestions_et_dbt import dag
-from premiere_ingestion import dag as premiere_ingestion
 
 
 class SourceCheckTests(unittest.TestCase):
@@ -38,7 +41,7 @@ class SourceCheckTests(unittest.TestCase):
                     "unavailable"
                 )
                 with self.assertRaises(requests.HTTPError):
-                    geodatalab_tasks.verifier_source.function("source.json")
+                    geodatalab_tasks.check_source.function("source.json")
                 head.assert_called_once_with(
                     "https://example.test/data", allow_redirects=True, timeout=30
                 )
@@ -54,15 +57,58 @@ class SourceCheckTests(unittest.TestCase):
                 patch.object(geodatalab_tasks.requests, "head") as head,
             ):
                 with self.assertRaisesRegex(ValueError, "Unsupported source type"):
-                    geodatalab_tasks.verifier_source.function("source.json")
+                    geodatalab_tasks.check_source.function("source.json")
                 head.assert_not_called()
+
+    def test_changed_configuration_is_rejected_before_http_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "source.json"
+            config.write_text('{"source": {"type": "http"}}', encoding="utf-8")
+            with (
+                patch.object(geodatalab_tasks, "Path", return_value=Path(directory)),
+                patch.object(geodatalab_tasks.requests, "head") as head,
+                self.assertRaisesRegex(ValueError, "Configuration changed"),
+            ):
+                geodatalab_tasks.check_source.function("source.json", "wrong")
+            head.assert_not_called()
+
+
+class ParallelIngestionTests(unittest.TestCase):
+    def test_all_configuration_files_have_separate_imports(self):
+        files = list(Path("/opt/airflow/ingestion-config").glob("*.json"))
+        dag = ingestion_batch.dag
+        self.assertTrue(files)
+        self.assertEqual(len(dag.tasks), 2 * len(files) + 1)
+        for path in files:
+            with self.subTest(path=path):
+                task = dag.get_task(f"ingestion_{path.stem}")
+                self.assertEqual(task.pool_slots, 1)
+                self.assertIn(f"verifier_{path.stem}", task.upstream_task_ids)
+                self.assertIn(hashlib.sha256(path.read_bytes()).hexdigest(), task.command)
+        self.assertEqual(dag.max_active_tasks, 2)
+        self.assertEqual(dag.get_task("preparer_ingestions").pool_slots, 2)
+
+    def test_potentially_overlapping_destinations_are_serialized(self):
+        with DAG(dag_id="test_collision", start_date=datetime(2026, 1, 1), schedule=None) as dag:
+            ingestion_batch.create_ingestion_tasks(
+                geodatalab_tasks.prepare_ingestions(),
+                [
+                    ("first.json", "source", "a"),
+                    ("second.json", "source_layer", "b"),
+                    ("other.json", "different", "c"),
+                ],
+            )
+        self.assertIn("ingestion_first", dag.get_task("ingestion_second").upstream_task_ids)
+        self.assertNotIn("ingestion_first", dag.get_task("ingestion_other").upstream_task_ids)
+
+    def test_empty_configuration_directory_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "Aucune configuration"):
+                ingestion_batch.configurations(Path(directory))
 
 
 class PipelineTests(unittest.TestCase):
-    def test_premiere_ingestion_is_manual(self):
-        self.assertIsInstance(premiere_ingestion.timetable, NullTimetable)
-
-    def test_dbt_waits_for_both_sequential_ingestions(self):
+    def test_dbt_waits_for_three_sequential_ingestions(self):
         self.assertEqual(
             dag.get_task("ingestion_gaz").upstream_task_ids, {"verifier_gaz"}
         )
@@ -70,14 +116,36 @@ class PipelineTests(unittest.TestCase):
             dag.get_task("verifier_gaz").upstream_task_ids, {"ingestion_chaleur"}
         )
         self.assertEqual(
-            dag.get_task("construire_et_tester_staging").upstream_task_ids,
+            dag.get_task("verifier_electricite").upstream_task_ids,
             {"ingestion_gaz"},
         )
+        self.assertEqual(
+            dag.get_task("ingestion_electricite").upstream_task_ids,
+            {"verifier_electricite"},
+        )
+        self.assertEqual(
+            dag.get_task("construire_et_tester_dbt").upstream_task_ids,
+            {"ingestion_electricite"},
+        )
         self.assertEqual(dag.get_task("ingestion_gaz").retries, 0)
+
+    def test_dbt_builds_both_ingested_energy_models(self):
+        self.assertEqual(
+            dag.get_task("construire_et_tester_dbt").command,
+            [
+                "build",
+                "--select",
+                "+int_consommation_froid_chaud_iris_2025",
+                "+int_consommation_electricite_iris_2025",
+            ],
+        )
 
     def test_ingestion_uses_postgres_container_port(self):
         environment = dag.get_task("ingestion_gaz").environment
         self.assertEqual(environment["POSTGRES_PORT"], "5432")
+        self.assertEqual(dag.get_task("ingestion_gaz").pool_slots, 2)
+        self.assertEqual(dag.get_task("construire_et_tester_dbt").pool_slots, 2)
+        self.assertEqual(sauvegarde.dag.get_task("sauvegarder").pool_slots, 2)
 
 
 if __name__ == "__main__":

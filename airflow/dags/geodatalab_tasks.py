@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from datetime import timedelta
@@ -9,27 +10,30 @@ from airflow.sdk import literal, task
 from docker.types import Mount
 
 
-@task(retries=2, retry_delay=timedelta(seconds=30))
-def verifier_source(config_name: str) -> None:
+def read_configuration(config_path: Path, expected_sha256: str | None = None) -> dict:
+    content = config_path.read_bytes()
+    if expected_sha256 and hashlib.sha256(content).hexdigest() != expected_sha256:
+        raise ValueError(f"Configuration changed since DAG parsing: {config_path}")
+    return json.loads(content)
+
+
+@task(task_id="verifier_source", retries=2, retry_delay=timedelta(seconds=30))
+def check_source(config_name: str, expected_sha256: str | None = None) -> None:
     config_path = Path("/opt/airflow/ingestion-config") / config_name
-    with config_path.open(encoding="utf-8") as file:
-        source = json.load(file)["source"]
+    source = read_configuration(config_path, expected_sha256)["source"]
     if source["type"] != "http":
         raise ValueError(f"Unsupported source type: {source['type']}")
     response = requests.head(source["location"], allow_redirects=True, timeout=30)
     response.raise_for_status()
 
 
-def ingestion(task_id: str, config_name: str) -> DockerOperator:
+def ingestion_operator(
+    task_id: str, command: list[str], *, pool_slots: int
+) -> DockerOperator:
     return DockerOperator(
         task_id=task_id,
         image=os.environ["GEODATALAB_INGESTION_IMAGE"],
-        command=[
-            "python",
-            "run_ingestion.py",
-            "--config",
-            f"/app/ingestion/config/{config_name}",
-        ],
+        command=command,
         network_mode=os.environ["GEODATALAB_NETWORK"],
         environment={
             "POSTGRES_HOST": "postgis",
@@ -58,16 +62,46 @@ def ingestion(task_id: str, config_name: str) -> DockerOperator:
         do_xcom_push=False,
         retries=0,
         pool="geodatalab_pipeline",
+        pool_slots=pool_slots,
     )
 
 
-def dbt_staging() -> DockerOperator:
+def ingestion(
+    task_id: str,
+    config_name: str,
+    *,
+    pool_slots: int = 2,
+    expected_sha256: str | None = None,
+) -> DockerOperator:
+    command = [
+        "python",
+        "run_ingestion.py",
+        "--config",
+        f"/app/ingestion/config/{config_name}",
+    ]
+    if expected_sha256:
+        command.extend(["--config-sha256", expected_sha256])
+    return ingestion_operator(task_id, command, pool_slots=pool_slots)
+
+
+def prepare_ingestions() -> DockerOperator:
+    return ingestion_operator(
+        "preparer_ingestions", ["python", "prepare_ingestion.py"], pool_slots=2
+    )
+
+
+def dbt_energy() -> DockerOperator:
     root = os.environ["GEODATALAB_ROOT"]
     return DockerOperator(
-        task_id="construire_et_tester_staging",
+        task_id="construire_et_tester_dbt",
         image=os.environ["GEODATALAB_DBT_IMAGE"],
         entrypoint=["python", "/usr/config/dbt/run_with_env.py"],
-        command=["build", "--select", "stg_consommation_froid_chaud_iris_2025"],
+        command=[
+            "build",
+            "--select",
+            "+int_consommation_froid_chaud_iris_2025",
+            "+int_consommation_electricite_iris_2025",
+        ],
         network_mode=os.environ["GEODATALAB_NETWORK"],
         environment={
             "DBT_PROFILES_DIR": "/usr/config/dbt",
@@ -98,4 +132,5 @@ def dbt_staging() -> DockerOperator:
         do_xcom_push=False,
         retries=0,
         pool="geodatalab_pipeline",
+        pool_slots=2,
     )
