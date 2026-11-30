@@ -1,0 +1,69 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ingestion:
+    name: Ingestion
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ingestion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.8"
+      - name: Run ingestion tests
+        run: uv run --locked pytest
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check Docker Compose availability
+        run: docker compose version
+      - name: Run Docker tests
+        run: python -m unittest discover -s docker/tests -v
+
+  airflow:
+    name: Airflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the project Airflow image
+        run: docker build -t geodatalab-airflow-tests docker/airflow
+      - name: Run Airflow tests without starting services
+        run: |
+          docker run --rm --network none --entrypoint python \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/airflow/dags,target=/opt/airflow/dags,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/airflow/tests,target=/opt/airflow/tests,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/ingestion/config,target=/opt/airflow/ingestion-config,readonly" \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=false \
+            -e GEODATALAB_ROOT=/workspace \
+            -e GEODATALAB_DB_ENV_FILE=/workspace/docker/.env \
+            -e GEODATALAB_NETWORK=ci_network \
+            -e GEODATALAB_COMPOSE_PROJECT=ci \
+            -e GEODATALAB_INGESTION_IMAGE=ci-ingestion:latest \
+            -e GEODATALAB_DBT_IMAGE=ci-dbt:latest \
+            -e GEODATALAB_HOST_UID=1000 \
+            -e GEODATALAB_DOCKER_GID=1000 \
+            -e GEODATALAB_BACKUP_DIR=/workspace/backups \
+            geodatalab-airflow-tests \
+            -m unittest discover -s /opt/airflow/tests -v
