@@ -87,11 +87,20 @@ un utilisateur applicatif individuel.
 
 - Apache Airflow.
 
-### Visualisation
+### Publication géographique
 
 - GeoServer.
-- OpenLayers ou une autre bibliothèque cartographique.
-- Power BI.
+
+La [publication GeoServer](geoserver/README.md) expose les communes, EPCI, IRIS,
+parcelles et bâtiments du Rhône et de la Métropole de Lyon à partir du schéma
+`intermediate`, avec des attributs sélectionnés et des styles de base.
+Dans Airflow, elle suit automatiquement un build dbt complet réussi et peut
+aussi être déclenchée seule. Hors Airflow, les services Docker dbt et publication
+s'exécutent séparément.
+
+Ce dépôt s'arrête à la publication des données. Les interfaces cartographiques,
+fiches attributaires mises en forme et graphiques relèvent d'une application
+distincte qui consommera les services GeoServer.
 
 ### Technologies complémentaires
 
@@ -162,15 +171,13 @@ protection de branche exigeant les checks **Ingestion**, **Docker** et **Airflow
 
 ### Étape 5 — Orchestration
 
-- [ ] Découvrir Apache Airflow.
-- [ ] Orchestrer plusieurs étapes du pipeline.
-- [ ] Gérer les erreurs, les logs et les nouvelles tentatives.
+- [x] Découvrir Apache Airflow.
+- [x] Orchestrer plusieurs étapes du pipeline.
+- [x] Gérer les erreurs, les logs et les nouvelles tentatives.
 
 ### Étape 6 — Visualisation
 
 - [ ] Publier des données géographiques.
-- [ ] Construire une première interface cartographique.
-- [ ] Produire un tableau de bord analytique.
 
 ### Étape 7 — Technologies avancées
 

@@ -65,6 +65,20 @@ class PostgisPortTests(unittest.TestCase):
         config = self.compose_config({})
         self.assertEqual(config["services"]["postgis"]["ports"][0]["published"], "5432")
 
+    def test_publication_uses_container_port_without_viewer(self):
+        config = self.compose_config({"POSTGRES_PORT": "5423"})
+        self.assertNotIn("cartography", config["services"])
+        self.assertNotIn("cartography-publish", config["services"])
+        publisher = config["services"]["geoserver-publish"]
+        self.assertEqual(publisher["environment"]["POSTGRES_PORT"], "5432")
+        self.assertNotIn("ports", publisher)
+        self.assertNotIn("GEOSERVER_ADMIN_PASSWORD", publisher["environment"])
+        self.assertNotEqual(publisher["image"], config["services"]["dbt"]["image"])
+        dbt = config["services"]["dbt"]
+        self.assertIsNone(dbt.get("entrypoint"))
+        self.assertNotIn("GEOSERVER_URL", dbt["environment"])
+        self.assertFalse(any("geoserver" in volume["target"] for volume in dbt["volumes"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,7 @@ sys.path.insert(0, "/opt/airflow/dags")
 import backup_database
 import full_pipeline
 import geodatalab_tasks
+import geoserver_publish
 import ingestion_batch
 from dbt_build import dag as dbt_build
 
@@ -134,15 +135,44 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(backup.pool, "geodatalab_pipeline")
         self.assertEqual(backup.pool_slots, 2)
         self.assertEqual(pipeline.max_active_tasks, 2)
+        publication = pipeline.get_task("publier_geoserver")
+        self.assertEqual(publication.upstream_task_ids, {build.task_id})
+        self.assertEqual(publication.trigger_rule, "all_success")
+        self.assertEqual(publication.pool, "geodatalab_pipeline")
+        self.assertEqual(publication.pool_slots, 2)
+        self.assertNotIn(publication.task_id, backup.upstream_task_ids)
+        self.assertEqual(
+            build.downstream_task_ids, {backup.task_id, publication.task_id}
+        )
 
     def test_full_dbt_build_runs_independently_with_pipeline_lock(self):
         task = dbt_build.get_task("construire_et_tester_dbt")
         self.assertEqual(task.command, ["build"])
-        self.assertEqual(len(dbt_build.tasks), 1)
+        self.assertEqual(len(dbt_build.tasks), 2)
         self.assertEqual(task.upstream_task_ids, set())
         self.assertEqual(task.pool, "geodatalab_pipeline")
         self.assertEqual(task.pool_slots, 2)
         self.assertEqual(task.retries, 0)
+        self.assertEqual(
+            task.entrypoint, ["python", "/usr/config/dbt/run_with_env.py"]
+        )
+        publication = dbt_build.get_task("publier_geoserver")
+        self.assertEqual(publication.upstream_task_ids, {task.task_id})
+        self.assertEqual(publication.trigger_rule, "all_success")
+        self.assertEqual(publication.environment["POSTGRES_PORT"], "5432")
+        self.assertNotIn("GEOSERVER_ADMIN_PASSWORD", publication.environment)
+        self.assertNotEqual(publication.image, task.image)
+        self.assertEqual(publication.image, "ci-geoserver-publish:latest")
+        self.assertEqual(publication.retries, 0)
+
+    def test_publication_can_run_manually_without_dbt(self):
+        dag = geoserver_publish.dag
+        self.assertEqual(len(dag.tasks), 1)
+        task = dag.get_task("publier_geoserver")
+        self.assertEqual(task.upstream_task_ids, set())
+        self.assertEqual(task.image, "ci-geoserver-publish:latest")
+        self.assertEqual(task.pool, "geodatalab_pipeline")
+        self.assertEqual(task.pool_slots, 2)
 
     def test_ingestion_uses_postgres_container_port(self):
         ingestion = ingestion_batch.dag.get_task(

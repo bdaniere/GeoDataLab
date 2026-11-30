@@ -1,0 +1,11 @@
+{
+  "name": "parcelles",
+  "title": "Parcelles cadastrales du 69",
+  "sql": "SELECT id, commune, section, numero, contenance, superficie, geom FROM intermediate.parcelles WHERE commune LIKE '69%'",
+  "geometry": "Polygon",
+  "fill": "#f5d99a",
+  "opacity": "0.08",
+  "stroke": "#9e782c",
+  "width": "0.7",
+  "max_scale": "50000"
+}

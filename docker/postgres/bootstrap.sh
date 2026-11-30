@@ -77,8 +77,8 @@ fi
 
 run_id="bootstrap__$(date -u +%Y%m%dT%H%M%SZ)"
 printf 'pipeline %s\n' "$run_id" > "$marker"
-echo "Base vide et aucune archive : construction des images d'ingestion et dbt."
-compose --profile tools build ingestion dbt
+echo "Base vide et aucune archive : construction des images d'ingestion, dbt et publication."
+compose --profile tools build ingestion dbt geoserver-publish
 
 found=false
 for attempt in $(seq 1 120); do

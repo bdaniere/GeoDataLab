@@ -1,0 +1,11 @@
+{
+  "name": "batiments",
+  "title": "Bâtiments du territoire",
+  "sql": "SELECT b.id::text AS id, b.nom, b.type, b.commune_id, b.iris_id, b.parcelle_id, b.geom FROM intermediate.batiments b WHERE b.commune_id LIKE '69%' OR (b.commune_id IS NULL AND EXISTS (SELECT 1 FROM intermediate.communes c WHERE c.code_insee LIKE '69%' AND ST_Intersects(c.geom, b.geom)))",
+  "geometry": "MultiPolygon",
+  "fill": "#c46a56",
+  "opacity": "0.65",
+  "stroke": "#8f4435",
+  "width": "0.5",
+  "max_scale": "25000"
+}

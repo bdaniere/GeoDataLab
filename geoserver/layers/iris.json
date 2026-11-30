@@ -1,0 +1,11 @@
+{
+  "name": "iris",
+  "title": "IRIS du territoire",
+  "sql": "SELECT id, nom, type, commune, geom FROM intermediate.iris WHERE commune_id LIKE '69%'",
+  "geometry": "MultiPolygon",
+  "fill": "#bce5dd",
+  "opacity": "0.15",
+  "stroke": "#238578",
+  "width": "1",
+  "max_scale": "400000"
+}

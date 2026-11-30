@@ -1,0 +1,10 @@
+{
+  "name": "communes",
+  "title": "Communes du Rhône et de la Métropole de Lyon",
+  "sql": "SELECT id, code_insee, nom, code_postal, population, epci, type_commune, geom FROM intermediate.communes WHERE code_insee LIKE '69%'",
+  "geometry": "MultiPolygon",
+  "fill": "#dceaf5",
+  "opacity": "0.25",
+  "stroke": "#234e70",
+  "width": "1.2"
+}

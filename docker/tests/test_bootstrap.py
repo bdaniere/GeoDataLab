@@ -103,7 +103,7 @@ elif "state" in args and "dags" in args:
         result = self.run_bootstrap()
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [call["args"] for call in self.recorded_calls()]
-        self.assertTrue(any("build" in args and "ingestion" in args and "dbt" in args for args in calls))
+        self.assertTrue(any("build" in args and "ingestion" in args and "dbt" in args and "geoserver-publish" in args for args in calls))
         self.assertTrue(any("trigger" in args and "full_pipeline" in args for args in calls))
         self.assertFalse((self.backups / ".bootstrap_bootstrap_test.state").exists())
 

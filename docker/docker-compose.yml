@@ -78,7 +78,25 @@ services:
     networks:
       - geodatalab_network
 
+  geoserver-publish:
+    image: ${COMPOSE_PROJECT_NAME}-geoserver-publish:latest
+    build:
+      context: ../geoserver
+    profiles: [ tools ]
+    entrypoint: [ "python", "-B", "/usr/config/geoserver/publish.py" ]
+    environment:
+      GEOSERVER_URL: http://geoserver:8080/geoserver
+      POSTGRES_HOST: postgis
+      POSTGRES_PORT: "5432"
+      GEODATALAB_ENV_FILE: /run/secrets/geodatalab_config
+    volumes:
+      - ../geoserver:/usr/config/geoserver:ro
+      - ${GEODATALAB_DB_ENV_FILE:-./.env}:/run/secrets/geodatalab_config:ro
+    networks:
+      - geodatalab_network
+
   dbt:
+    image: ${COMPOSE_PROJECT_NAME}-dbt:latest
     build:
       context: ../dbt
     container_name: dbt

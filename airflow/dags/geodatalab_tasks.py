@@ -131,6 +131,45 @@ def dbt_operator(command: list[str]) -> DockerOperator:
     )
 
 
+def publish_geoserver() -> DockerOperator:
+    root = os.environ["GEODATALAB_ROOT"]
+    return DockerOperator(
+        task_id="publier_geoserver",
+        image=f"{os.environ['GEODATALAB_COMPOSE_PROJECT']}-geoserver-publish:latest",
+        entrypoint=["python", "-B", "/usr/config/geoserver/publish.py"],
+        command=[],
+        network_mode=os.environ["GEODATALAB_NETWORK"],
+        environment={
+            "GEODATALAB_ENV_FILE": "/run/secrets/geodatalab_config",
+            "GEOSERVER_URL": "http://geoserver:8080/geoserver",
+            "POSTGRES_HOST": "postgis",
+            "POSTGRES_PORT": "5432",
+        },
+        mounts=literal(
+            [
+                Mount(
+                    source=f"{root}/geoserver",
+                    target="/usr/config/geoserver",
+                    type="bind",
+                    read_only=True,
+                ),
+                Mount(
+                    source=os.environ["GEODATALAB_DB_ENV_FILE"],
+                    target="/run/secrets/geodatalab_config",
+                    type="bind",
+                    read_only=True,
+                ),
+            ]
+        ),
+        mount_tmp_dir=False,
+        auto_remove="force",
+        do_xcom_push=False,
+        retries=0,
+        pool="geodatalab_pipeline",
+        pool_slots=2,
+    )
+
+
 def backup_database() -> DockerOperator:
     root = os.environ["GEODATALAB_ROOT"]
     return DockerOperator(

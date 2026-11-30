@@ -1,8 +1,8 @@
 # Orchestration Airflow
 
-Airflow orchestre les ingestions, les transformations dbt et les sauvegardes
-de GeoDataLab. Un **DAG** décrit une suite de tâches et leurs dépendances ; le
-scheduler organise leur exécution et l'interface affiche leur état et leurs
+Airflow orchestre les ingestions, les transformations dbt, la publication
+GeoServer et les sauvegardes de GeoDataLab. Un **DAG** décrit une suite de tâches
+et leurs dépendances ; le scheduler organise leur exécution et l'interface affiche leur état et leurs
 journaux. Cet environnement Docker est destiné à un usage local, pas à la
 production.
 
@@ -11,8 +11,9 @@ production.
 | DAG | Rôle | Exécution |
 | --- | --- | --- |
 | `ingestion_batch` | Ingère toutes les configurations JSON disponibles, avec un parallélisme limité. | Manuelle |
-| `dbt_build` | Construit et teste l'ensemble du projet dbt sans relancer les ingestions. | Manuelle |
-| `full_pipeline` | Enchaîne toutes les ingestions, le build dbt complet et une sauvegarde. | Manuelle ou initialisation automatique |
+| `dbt_build` | Construit et teste le projet dbt puis publie les couches GeoServer, sans relancer les ingestions. | Manuelle |
+| `full_pipeline` | Enchaîne les ingestions et le build dbt complet, puis publie les couches et sauvegarde indépendamment. | Manuelle ou initialisation automatique |
+| `geoserver_publish` | Publie les couches GeoServer depuis les tables existantes, sans lancer dbt. | Manuelle |
 | `backup_database` | Sauvegarde la base de données métier. | Manuelle |
 
 Les DAGs sont sans calendrier (`schedule=None`) et sans rattrapage.
@@ -74,7 +75,7 @@ de choisir d'autres chemins sur l'hôte.
 Exécutez les commandes suivantes depuis la racine du dépôt :
 
 ```bash
-sh docker/compose.sh --profile tools build ingestion dbt airflow-api
+sh docker/compose.sh --profile tools build ingestion dbt geoserver-publish airflow-api
 sh docker/compose.sh up -d
 sh docker/compose.sh ps -a
 ```
@@ -111,8 +112,8 @@ ce service :
    `backups/` ou `GEODATALAB_BACKUP_DIR`, il restaure la plus récente selon sa
    date de modification.
 3. Si elle est vide et qu'aucune archive n'est présente, il construit les
-   images nécessaires puis déclenche `full_pipeline` : ingestions, dbt et
-   sauvegarde.
+   images nécessaires puis déclenche `full_pipeline` : ingestions, dbt,
+   publication GeoServer et sauvegarde.
 
 Le service se termine après restauration ou après la fin du pipeline.
 Consultez son état et ses logs avec :
@@ -177,9 +178,10 @@ l'historique d'ingestion. Il ne lance pas dbt.
 ### `full_pipeline`
 
 Ce DAG exécute les mêmes ingestions que `ingestion_batch`, puis lance le build
-dbt complet et enfin la sauvegarde. Le build ne démarre que si tous les imports
-réussissent ; la sauvegarde ne démarre que si le build réussit. Les imports
-restent limités à deux tâches en parallèle.
+dbt complet. Après réussite du build, la publication GeoServer et la sauvegarde
+forment deux branches indépendantes : l'échec de la publication ne bloque pas
+la sauvegarde, mais le DAG est en échec. Un build échoué bloque les deux.
+Les imports restent limités à deux tâches en parallèle.
 
 Il peut être lancé manuellement et est aussi utilisé par l'initialisation
 automatique lorsqu'aucune sauvegarde n'est disponible. Ne lancez pas d'autres
@@ -199,7 +201,15 @@ lancez `ingestion_batch` au préalable et vérifiez sa réussite. dbt construit
 les modèles et exécute leurs tests en respectant les dépendances ; un échec
 est visible dans les logs Airflow et peut empêcher les modèles dépendants
 d'être construits. Certains modèles peuvent donc avoir été mis à jour même si
-le DAG échoue.
+le DAG échoue. Après réussite du build complet, la tâche `publier_geoserver`
+actualise les cinq couches et leurs styles. Elle ne s'exécute pas si le build
+échoue et son propre échec rend le DAG en échec.
+
+La [documentation de publication](../geoserver/README.md) décrit le catalogue,
+les identifiants requis et la commande manuelle pour republier sans refaire dbt.
+Le publisher utilise sa propre image Python et le fichier privé monté en lecture
+seule, pas des mots de passe dans la définition du DAG. Le DAG
+`geoserver_publish` permet de republier indépendamment de dbt.
 
 Le modèle `stg_gaz` utilise la source `imope_gaz`, distincte du fichier
 `consommation_gaz_iris_2025.json`.
@@ -262,13 +272,13 @@ et les journaux en cas d'échec.
 
 Les vérifications des URL HTTP effectuent au maximum deux nouvelles tentatives,
 espacées de 30 secondes. Une réponse HEAD réussie ne garantit pas la réussite
-du téléchargement ou du chargement. Les imports, dbt et sauvegardes ne sont
+du téléchargement ou du chargement. Les imports, dbt, publications et sauvegardes ne sont
 pas automatiquement relancés en cas d'échec.
 
-Les tâches d'import, dbt et sauvegarde partagent le pool
+Les tâches d'import, dbt, publication GeoServer et sauvegarde partagent le pool
 `geodatalab_pipeline` : chaque import utilise une place ; la préparation des
-ingestions, dbt et la sauvegarde utilisent les deux. Cela limite leurs écritures
-simultanées, sans garantir une isolation globale entre deux exécutions ni
+ingestions, dbt, la publication et la sauvegarde utilisent les deux. Cela limite
+leurs écritures simultanées, sans garantir une isolation globale entre deux exécutions ni
 contrôler les commandes lancées en dehors d'Airflow.
 
 Les configurations sont montées en lecture seule. Après modification du code

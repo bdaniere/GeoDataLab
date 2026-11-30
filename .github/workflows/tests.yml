@@ -30,7 +30,7 @@ jobs:
   docker:
     name: Docker
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,6 +40,14 @@ jobs:
         run: docker compose version
       - name: Run Docker tests
         run: python -m unittest discover -s docker/tests -v
+      - name: Build GeoServer publisher
+        run: docker build -t geodatalab-geoserver-publish-tests geoserver
+      - name: Test publisher configuration without services
+        run: |
+          docker run --rm --network none --entrypoint python \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/geoserver,target=/workspace/geoserver,readonly" \
+            geodatalab-geoserver-publish-tests \
+            -B -m unittest discover -s /workspace/geoserver/tests -v
 
   airflow:
     name: Airflow
