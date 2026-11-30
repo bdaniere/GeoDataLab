@@ -110,7 +110,7 @@ services:
     profiles: [ tools ]
 
     env_file:
-      - .env
+      - ${GEODATALAB_DB_ENV_FILE:-.env}
 
     environment:
       POSTGRES_HOST: postgis
