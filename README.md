@@ -97,6 +97,36 @@ un utilisateur applicatif individuel.
 
 - Databricks et Spark, dans une phase exploratoire ultérieure.
 
+## Tests automatisés
+
+Le workflow [Tests](.github/workflows/tests.yml) exécute les tests à chaque push
+sur toutes les branches et à chaque pull request. Il peut aussi être lancé
+manuellement depuis l'onglet **Actions** de GitHub.
+
+Trois jobs indépendants vérifient `ingestion/tests/`, `docker/tests/` et
+`airflow/tests/`. Les tests restent près de leur composant : chacun utilise
+son environnement et ses dépendances, sans nécessiter un dossier commun.
+L'ingestion utilise Python 3.13 et les dépendances verrouillées dans
+`ingestion/uv.lock` ; Airflow utilise le Dockerfile du projet.
+
+Pour reproduire les tests d'ingestion et de Docker en local :
+
+```bash
+(cd ingestion && uv run --locked pytest)
+python3 -m unittest discover -s docker/tests -v
+```
+
+Docker Compose doit être disponible pour les tests de configuration des ports.
+Pour Airflow, les commandes de construction et d'exécution sont dans le workflow ;
+en local, remplacez `$GITHUB_WORKSPACE` par le chemin absolu du dépôt.
+Le conteneur de test n'a ni accès réseau ni accès au socket Docker.
+
+Ces tests ne démarrent pas la plateforme, ne lancent aucune ingestion réelle et
+n'utilisent ni fichier `.env` privé ni secret GitHub. Ils ne remplacent pas les
+tests dbt exécutés sur la base par `dbt build`.
+Pour rendre leur réussite obligatoire avant fusion, configurez une règle de
+protection de branche exigeant les checks **Ingestion**, **Docker** et **Airflow**.
+
 ## Feuille de route
 
 ### Étape 1 — Infrastructure et stockage
