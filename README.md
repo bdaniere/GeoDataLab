@@ -92,11 +92,15 @@ un utilisateur applicatif individuel.
 - GeoServer.
 
 La [publication GeoServer](geoserver/README.md) expose les communes, EPCI, IRIS,
-parcelles et bâtiments du Rhône et de la Métropole de Lyon à partir du schéma
-`intermediate`, avec des attributs sélectionnés et des styles de base.
+parcelles, bâtiments, adresses et BAN du Rhône et de la Métropole de Lyon à partir
+du schéma `intermediate`, avec des attributs sélectionnés et des styles SLD.
 Dans Airflow, elle suit automatiquement un build dbt complet réussi et peut
 aussi être déclenchée seule. Hors Airflow, les services Docker dbt et publication
 s'exécutent séparément.
+
+![Aperçu des couches publiées dans GeoServer : bâtiments, parcelles, territoires et points BAN à Lyon](docs/images/geoserver-preview.png)
+
+*Exemple de rendu des services WMS dans la [page de prévisualisation OpenLayers](geoserver-preview.html).*
 
 Ce dépôt s'arrête à la publication des données. Les interfaces cartographiques,
 fiches attributaires mises en forme et graphiques relèvent d'une application

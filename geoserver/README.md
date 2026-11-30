@@ -5,6 +5,7 @@ PostGIS dans GeoServer :
 
 - `publish.py` : création et mise à jour des ressources via l'API GeoServer ;
 - `layers/` : un fichier JSON par couche, avec sa requête et ses paramètres de style ;
+- `styles/` : styles SLD associés à chaque couche ;
 - `pyproject.toml` et `uv.lock` : dépendances Python ;
 - `Dockerfile` : image dédiée à la publication ;
 - `tests/` : tests de configuration du publisher.
@@ -17,21 +18,37 @@ tables PostgreSQL :
 - workspace : `geodatalab` ;
 - datastore : `postgis_viewer` (nom conservé pour les installations existantes),
   configuré en lecture seule sur le schéma `intermediate` ;
-- couches : `communes`, `epci`, `iris`, `parcelles`, `batiments` ;
+- couches : `communes`, `epci`, `iris`, `parcelles`, `batiments`, `adresses`, `ban` ;
 - styles par défaut et limites d'échelle : IRIS 1:400 000, parcelles 1:50 000,
-  bâtiments 1:25 000.
+  bâtiments, adresses et BAN 1:25 000.
 
 Le [catalogue](layers/) contient les requêtes des vues SQL virtuelles
 GeoServer, les attributs autorisés et les paramètres des styles. Chaque fichier
 JSON décrit une couche ; tous les fichiers sont chargés par ordre alphabétique.
-Les styles SLD restent générés par le publisher à partir de ces paramètres.
-Les champs requis sont `name`, `title`, `sql`, `geometry`, `fill`, `opacity`,
-`stroke` et `width` ; `max_scale` est facultatif. Leurs valeurs sont des
+Les champs requis sont `name`, `title`, `sql` et `geometry`.
+Le champ `style` peut désigner un fichier SLD du dossier [styles/](styles/).
+Ce fichier est publié tel quel ; il porte ses propres règles et limites d'échelle.
+Sans `style`, le publisher génère un SLD avec les champs requis `fill`, `opacity`,
+`stroke` et `width` ; `max_scale` est alors facultatif. Leurs valeurs sont des
 chaînes de caractères et chaque nom de couche doit être unique.
+
+Les sept styles proviennent d'exports QGIS SLD 1.1 / Symbology Encoding.
+Ils ont été adaptés en SLD 1.0 : éléments dans l'espace de noms SLD,
+`SvgParameter` remplacé par `CssParameter`. Les symboles, couleurs, tailles,
+opacités et pointillés sont conservés. Les limites d'échelle sont définies dans
+les règles SLD, avant les symboliseurs.
+Les adresses sont des cercles rouges de 7 pixels, la BAN des cercles violets
+de 4 pixels. Les limites des communes sont rouges, celles des EPCI vertes ;
+les IRIS et parcelles ont des contours sombres et les bâtiments un remplissage
+orange clair.
+Tous les styles sont chargés et leur XML vérifié avant toute publication ;
+un fichier manquant ou invalide interrompt la commande.
 
 Les communes, IRIS et parcelles sont filtrés sur le territoire historique
 du 69 : Rhône et Métropole de Lyon. Les EPCI associés gardent leur périmètre
-complet. Les bâtiments sans
+complet. Les adresses et la BAN sont filtrées par leur `commune_id` du 69
+et publiées en géométrie `Point`, EPSG:2154.
+Les bâtiments sans
 rattachement communal sont inclus s'ils intersectent une commune du 69.
 Les attributs d'audit techniques ne sont pas publiés.
 

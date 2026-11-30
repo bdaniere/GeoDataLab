@@ -3,8 +3,5 @@
   "title": "EPCI associés aux communes du 69",
   "sql": "SELECT e.id, e.nom, e.type, e.geom FROM intermediate.epci e WHERE EXISTS (SELECT 1 FROM intermediate.communes c WHERE c.epci_id = e.id AND c.code_insee LIKE '69%')",
   "geometry": "MultiPolygon",
-  "fill": "#e8dff5",
-  "opacity": "0.08",
-  "stroke": "#7953a5",
-  "width": "2"
+  "style": "epci.sld"
 }

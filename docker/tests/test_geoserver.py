@@ -83,12 +83,58 @@ class GeoServerPublicationTests(unittest.TestCase):
 
     def test_detailed_layer_styles_enforce_server_side_scale_limits(self):
         namespace = {"s": "http://www.opengis.net/sld"}
+        limits = {
+            "adresses": "25000",
+            "ban": "25000",
+            "batiments": "25000",
+            "iris": "400000",
+            "parcelles": "50000",
+        }
         for layer in self.layers:
             with self.subTest(layer=layer["name"]):
-                style = ET.fromstring(publish.polygon_style(layer))
+                style = ET.fromstring(publish.layer_style(layer))
                 scale = style.findtext(".//s:MaxScaleDenominator", namespaces=namespace)
-                self.assertEqual(scale, layer.get("max_scale"))
-                self.assertIsNotNone(style.find(".//s:PolygonSymbolizer", namespace))
+                self.assertEqual(scale, limits.get(layer["name"]))
+                self.assertEqual(style.attrib["version"], "1.0.0")
+                symbolizer = "PointSymbolizer" if layer["geometry"] == "Point" else "PolygonSymbolizer"
+                self.assertIsNotNone(style.find(f".//s:{symbolizer}", namespace))
+
+    def test_generated_style_remains_available_without_sld_file(self):
+        layer = {
+            "name": "example", "title": "Example", "fill": "#ffffff",
+            "opacity": "0.5", "stroke": "#000000", "width": "1", "max_scale": "25000",
+        }
+        style = ET.fromstring(publish.layer_style(layer))
+        namespace = {"s": "http://www.opengis.net/sld"}
+        self.assertEqual(style.findtext(".//s:MaxScaleDenominator", namespaces=namespace), "25000")
+        self.assertIsNotNone(style.find(".//s:PolygonSymbolizer", namespace))
+
+    def test_custom_styles_are_uploaded_and_assigned_to_their_layers(self):
+        for layer in self.layers:
+            if "style" not in layer:
+                continue
+            with self.subTest(layer=layer["name"]):
+                server = Mock(spec=publish.GeoServer)
+                server.exists.return_value = True
+                publish.publish(server, [layer])
+                calls = server.request.call_args_list
+                self.assertEqual(calls[2].args[2], (ROOT / "styles" / layer["style"]).read_bytes())
+                self.assertEqual(calls[2].args[3], "application/vnd.ogc.sld+xml")
+                assigned = ET.fromstring(calls[3].args[2])
+                self.assertEqual(assigned.findtext("defaultStyle/name"), layer["name"])
+                self.assertEqual(assigned.findtext("defaultStyle/workspace"), "geodatalab")
+
+    def test_address_layers_publish_point_geometry_and_non_audit_attributes(self):
+        for layer in self.layers:
+            if layer["name"] not in ("adresses", "ban"):
+                continue
+            with self.subTest(layer=layer["name"]):
+                table = ET.fromstring(publish.feature_type(layer)).find("metadata/entry/virtualTable")
+                self.assertEqual(table.findtext("geometry/type"), "Point")
+                self.assertIn("adresse", table.findtext("sql"))
+                self.assertIn("commune_id LIKE '69%'", table.findtext("sql"))
+                self.assertNotIn("created_at", table.findtext("sql"))
+                self.assertNotIn("updated_at", table.findtext("sql"))
 
 
 if __name__ == "__main__":

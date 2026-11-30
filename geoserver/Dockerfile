@@ -11,4 +11,5 @@ ENV PATH="/opt/geoserver/.venv/bin:$PATH"
 WORKDIR /usr/config/geoserver
 COPY publish.py ./
 COPY layers/ ./layers/
+COPY styles/ ./styles/
 ENTRYPOINT ["python", "-B", "/usr/config/geoserver/publish.py"]

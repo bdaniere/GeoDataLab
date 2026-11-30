@@ -45,6 +45,13 @@
       <label><input type="checkbox" data-layer="batiments"> Bâtiments
         <small>Visible en dessous de 1:25 000</small>
       </label>
+      <h2>Adresses</h2>
+      <label><input type="checkbox" data-layer="ban"> Base Adresse Nationale
+        <small>Visible en dessous de 1:25 000</small>
+      </label>
+      <label><input type="checkbox" data-layer="adresses"> Adresses
+        <small>Visible en dessous de 1:25 000</small>
+      </label>
       <p id="scale" aria-live="polite"></p>
       <p>Une couche peut être cochée mais masquée par son style : zoomez pour la voir.</p>
       <div id="errors" role="alert"></div>
@@ -63,7 +70,7 @@
         document.getElementById("errors").textContent = Array.from(errors.values()).join(" ");
       }
       const layers = new Map();
-      for (const name of ["communes", "epci", "iris", "parcelles", "batiments"]) {
+      for (const name of ["communes", "epci", "iris", "parcelles", "batiments", "ban", "adresses"]) {
         const source = new ol.source.ImageWMS({
           url: "http://localhost:8080/geoserver/geodatalab/wms",
           params: {

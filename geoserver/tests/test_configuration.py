@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import publish
@@ -57,6 +57,25 @@ class LayerConfigurationTests(unittest.TestCase):
         ):
             self.assertEqual(publish.main(), 1)
         server.assert_not_called()
+
+    def test_missing_invalid_or_external_style_stops_before_publication(self):
+        styles = self.directory / "styles"
+        styles.mkdir()
+        for filename, content in [
+            ("missing.sld", None),
+            ("invalid.sld", b"<"),
+            ("wrong-root.sld", b"<other/>"),
+            ("../outside.sld", b"<other/>"),
+        ]:
+            with self.subTest(filename=filename):
+                if content is not None:
+                    (styles / filename).write_bytes(content)
+                with patch.object(publish, "ROOT", self.directory):
+                    server = Mock(spec=publish.GeoServer)
+                    with self.assertRaises((OSError, ValueError)):
+                        publish.publish(server, [{**self.layer, "style": filename}])
+                    server.request.assert_not_called()
+                    server.exists.assert_not_called()
 
 
 class PublicationConfigurationTests(unittest.TestCase):

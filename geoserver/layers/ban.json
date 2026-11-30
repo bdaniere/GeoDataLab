@@ -1,0 +1,7 @@
+{
+  "name": "ban",
+  "title": "Base Adresse Nationale du territoire",
+  "sql": "SELECT id, id_fantoir, numero, rep, nom_voie, code_postal, commune, commune_id, parcelle_id, adresse, geom FROM intermediate.ban WHERE commune_id LIKE '69%'",
+  "geometry": "Point",
+  "style": "ban.sld"
+}

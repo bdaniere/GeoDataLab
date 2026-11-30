@@ -1,0 +1,7 @@
+{
+  "name": "adresses",
+  "title": "Adresses du territoire",
+  "sql": "SELECT id::text AS id, source_id, adresse, commune, iris, nlogh, cp, altitude, bailleursoc, batihist, chauffage, consochauff, consochurb, consoelec, consoelecm, consogaz, consogazm, consotou, consotoum, consochurbm, diffprixpct, energie, mur, nbpdlelec, nbpdlgaz, nivtot, nlogsoc, pgaz, prix, surfacemurs, surfaceplanchersbas, surfaceplanchershauts, surfacetot, toit, typehab, typobati, zoneargile, zonehist, zoneinond, zoneqpv, zonezsp, pmr, commune_id, epci_id, iris_id, parcelle_id, geom FROM intermediate.adresses WHERE commune_id LIKE '69%'",
+  "geometry": "Point",
+  "style": "adresses.sld"
+}

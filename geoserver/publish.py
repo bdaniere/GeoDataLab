@@ -21,7 +21,7 @@ def load_layers(directory: Path) -> list[dict[str, str]]:
 
     layers = []
     names = set()
-    required = ("name", "title", "sql", "geometry", "fill", "opacity", "stroke", "width")
+    required = ("name", "title", "sql", "geometry")
     for path in files:
         try:
             layer = json.loads(path.read_text(encoding="utf-8"))
@@ -31,7 +31,8 @@ def load_layers(directory: Path) -> list[dict[str, str]]:
             not isinstance(value, str) or not value.strip() for value in layer.values()
         ):
             raise ValueError(f"Invalid layer configuration in {path}")
-        missing = [key for key in required if key not in layer]
+        fields = required if "style" in layer else required + ("fill", "opacity", "stroke", "width")
+        missing = [key for key in fields if key not in layer]
         if missing:
             raise ValueError(f"Missing fields in {path}: {', '.join(missing)}")
         if layer["name"] in names:
@@ -169,7 +170,25 @@ def polygon_style(layer: dict[str, str]) -> bytes:
     return xml_payload(root)
 
 
+def layer_style(layer: dict[str, str]) -> bytes:
+    if "style" not in layer:
+        return polygon_style(layer)
+    directory = (ROOT / "styles").resolve()
+    path = (directory / layer["style"]).resolve()
+    if path.parent != directory or path.suffix != ".sld":
+        raise ValueError(f"Style must be an SLD file in {directory}: {layer['style']}")
+    payload = path.read_bytes()
+    try:
+        root = ET.fromstring(payload)
+    except ET.ParseError as error:
+        raise ValueError(f"Invalid SLD in {path}: {error}") from error
+    if root.tag != "{http://www.opengis.net/sld}StyledLayerDescriptor":
+        raise ValueError(f"Invalid SLD root in {path}")
+    return payload
+
+
 def publish(server: GeoServer, layers: list[dict[str, str]]) -> None:
+    styles = [layer_style(layer) for layer in layers]
     base = f"/workspaces/{WORKSPACE}"
     if not server.exists(base + ".json"):
         workspace = ET.Element("workspace")
@@ -197,7 +216,7 @@ def publish(server: GeoServer, layers: list[dict[str, str]]) -> None:
     else:
         server.request("POST", base + "/datastores", xml_payload(datastore))
 
-    for layer in layers:
+    for layer, style in zip(layers, styles, strict=True):
         name = layer["name"]
         feature_path = store_path + f"/featuretypes/{name}"
         if server.exists(feature_path + ".json"):
@@ -206,7 +225,6 @@ def publish(server: GeoServer, layers: list[dict[str, str]]) -> None:
             server.request("POST", store_path + "/featuretypes", feature_type(layer))
 
         style_path = base + f"/styles/{name}"
-        style = polygon_style(layer)
         content_type = "application/vnd.ogc.sld+xml"
         if server.exists(style_path + ".json"):
             server.request("PUT", style_path, style, content_type)
