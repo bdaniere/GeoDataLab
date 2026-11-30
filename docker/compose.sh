@@ -4,6 +4,14 @@ set -eu
 GEODATALAB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 GEODATALAB_DB_ENV_FILE=${GEODATALAB_DB_ENV_FILE:-"$GEODATALAB_ROOT/docker/.env"}
 GEODATALAB_BACKUP_DIR=${GEODATALAB_BACKUP_DIR:-"$GEODATALAB_ROOT/backups"}
+case "$GEODATALAB_DB_ENV_FILE" in
+    /*) ;;
+    *) GEODATALAB_DB_ENV_FILE="$PWD/$GEODATALAB_DB_ENV_FILE" ;;
+esac
+case "$GEODATALAB_BACKUP_DIR" in
+    /*) ;;
+    *) GEODATALAB_BACKUP_DIR="$PWD/$GEODATALAB_BACKUP_DIR" ;;
+esac
 GEODATALAB_HOST_UID=$(id -u)
 DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
 
