@@ -2,7 +2,6 @@ x-airflow-common: &airflow-common
   image: geodatalab-airflow:3.4.0
   build:
     context: ./airflow
-  profiles: [airflow]
   environment: &airflow-environment
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__PARALLELISM: "4"
@@ -72,7 +71,7 @@ services:
     volumes:
       - geoserver_data:/opt/geoserver_data
 
-    depends_on: 
+    depends_on:
       postgis:
         condition: service_healthy
 
@@ -108,6 +107,7 @@ services:
       dockerfile: Dockerfile
 
     container_name: ingestion
+    profiles: [ tools ]
 
     env_file:
       - .env
@@ -128,8 +128,7 @@ services:
 
   airflow-db-init:
     image: postgis/postgis:16-3.4
-    profiles: [airflow]
-    entrypoint: ["/bin/sh", "-c"]
+    entrypoint: [ "/bin/sh", "-c" ]
     command:
       - |
         test -n "$$AIRFLOW_DB_PASSWORD" || { echo "AIRFLOW_DB_PASSWORD is required" >&2; exit 1; }
@@ -219,6 +218,32 @@ services:
     depends_on:
       airflow-init:
         condition: service_completed_successfully
+
+  bootstrap:
+    image: docker:27.5.1-cli
+    user: "${GEODATALAB_HOST_UID:-0}:${DOCKER_GID:-0}"
+    entrypoint: [ "/bin/sh", "/project/docker/postgres/bootstrap.sh" ]
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+      GEODATALAB_ROOT: ${GEODATALAB_ROOT:-}
+      GEODATALAB_DB_ENV_FILE: /run/secrets/geodatalab_config
+      GEODATALAB_BACKUP_DIR: ${GEODATALAB_BACKUP_DIR:-}
+      GEODATALAB_HOST_UID: ${GEODATALAB_HOST_UID:-}
+      DOCKER_GID: ${DOCKER_GID:-}
+      DOCKER_CONFIG: /tmp/docker-config
+    volumes:
+      - ${GEODATALAB_ROOT:-..}:${GEODATALAB_ROOT:-/project}:ro
+      - ../docker:/project/docker:ro
+      - ${GEODATALAB_DB_ENV_FILE:-./.env}:/run/secrets/geodatalab_config:ro
+      - ${GEODATALAB_BACKUP_DIR:-../backups}:/backups
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgis:
+        condition: service_healthy
+      airflow-scheduler:
+        condition: service_started
+      airflow-dag-processor:
+        condition: service_started
 
 networks:
   geodatalab_network:

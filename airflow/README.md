@@ -12,12 +12,14 @@ production.
 | --- | --- | --- |
 | `ingestion_batch` | Ingère toutes les configurations JSON disponibles, avec un parallélisme limité. | Manuelle |
 | `dbt_build` | Construit et teste l'ensemble du projet dbt sans relancer les ingestions. | Manuelle |
-| `full_pipeline` | Enchaîne toutes les ingestions, le build dbt complet et une sauvegarde. | Manuelle |
+| `full_pipeline` | Enchaîne toutes les ingestions, le build dbt complet et une sauvegarde. | Manuelle ou initialisation automatique |
 | `backup_database` | Sauvegarde la base de données métier. | Manuelle |
 
 Les DAGs sont sans calendrier (`schedule=None`) et sans rattrapage.
-Ils ne sont donc pas lancés automatiquement. Le détail de chacun est présenté
-dans la section [Fonctionnement des DAGs](#fonctionnement-des-dags).
+Ils peuvent être lancés manuellement ; au démarrage complet de Compose,
+`full_pipeline` est aussi déclenché si la base est vide et qu'aucune
+sauvegarde n'est disponible. Le détail de chacun est présenté dans la section
+[Fonctionnement des DAGs](#fonctionnement-des-dags).
 
 > **Attention aux données :** les configurations chaleur, gaz et électricité
 > utilisent `overwrite` et peuvent remplacer leurs tables dans `raw_data`.
@@ -61,20 +63,25 @@ avec des permissions privées, sans modifier celles d'un dossier existant.
 Les variables `GEODATALAB_DB_ENV_FILE` et `GEODATALAB_BACKUP_DIR` permettent
 de choisir d'autres chemins sur l'hôte.
 
-> **Sécurité :** le scheduler et le conteneur de sauvegarde accèdent au socket
-> Docker, qui donne un contrôle étendu sur le démon et potentiellement sur
-> l'hôte. N'utilisez que des DAGs de confiance et n'exposez pas cet
-> environnement à Internet. L'interface écoute uniquement sur `127.0.0.1`.
+> **Sécurité :** le scheduler, le service `bootstrap` et le conteneur de
+> sauvegarde accèdent au socket Docker, qui donne un contrôle étendu sur le
+> démon et potentiellement sur l'hôte. N'utilisez que des DAGs de confiance
+> et n'exposez pas cet environnement à Internet. L'interface écoute
+> uniquement sur `127.0.0.1`.
 
 ## Démarrer Airflow
 
 Exécutez les commandes suivantes depuis la racine du dépôt :
 
 ```bash
-sh docker/compose.sh --profile airflow --profile tools build ingestion dbt airflow-api
-sh docker/compose.sh --profile airflow up -d postgis airflow-api airflow-scheduler airflow-dag-processor airflow-triggerer
-sh docker/compose.sh --profile airflow ps -a
+sh docker/compose.sh --profile tools build ingestion dbt airflow-api
+sh docker/compose.sh up -d
+sh docker/compose.sh ps -a
 ```
+
+Le démarrage complet lance aussi le service `bootstrap`. Le service
+`ingestion` est réservé au profil `tools` : il ne lance plus une ingestion
+indépendante lors d'un `up` normal.
 
 Au premier démarrage, `airflow-db-init` crée si nécessaire un rôle et une base
 de métadonnées `geodatalab_airflow` sur le serveur PostGIS ; l'utilisateur
@@ -84,7 +91,7 @@ places. Les deux services d'initialisation doivent se terminer avec le code 0.
 En cas d'erreur :
 
 ```bash
-sh docker/compose.sh --profile airflow logs airflow-db-init airflow-init
+sh docker/compose.sh logs airflow-db-init airflow-init
 ```
 
 Ouvrez <http://localhost:8082> (ou le port configuré) et connectez-vous avec
@@ -92,6 +99,42 @@ les identifiants ci-dessus. La base métier est distincte de la base de
 métadonnées Airflow. L'historique des ingestions est conservé dans le schéma
 `ingestion_meta` de la base métier ; les journaux des tâches Airflow sont
 stockés dans le volume `airflow_logs`.
+
+## Initialisation automatique
+
+Au démarrage complet avec `sh docker/compose.sh up -d`, `bootstrap` vérifie la
+base métier. Redémarrer uniquement PostGIS ou le démon Docker ne relance pas
+ce service :
+
+1. Si elle contient déjà des objets utilisateur, il ne la modifie pas.
+2. Si elle est vide et qu'une archive `geodatalab_*.dump` est présente dans
+   `backups/` ou `GEODATALAB_BACKUP_DIR`, il restaure la plus récente selon sa
+   date de modification.
+3. Si elle est vide et qu'aucune archive n'est présente, il construit les
+   images nécessaires puis déclenche `full_pipeline` : ingestions, dbt et
+   sauvegarde.
+
+Le service se termine après restauration ou après la fin du pipeline.
+Consultez son état et ses logs avec :
+
+```bash
+sh docker/compose.sh ps -a
+sh docker/compose.sh logs bootstrap
+```
+
+Le téléchargement peut être volumineux. Une archive peut être ancienne ou
+incomplète même si elle est lisible : avant le démarrage, vérifiez que la plus
+récente correspond aux données attendues, notamment si les sources ont changé.
+Une archive illisible ou une restauration échouée ne déclenche pas l'ingestion
+à la place.
+
+En cas d'échec ou d'interruption, un marqueur
+`backups/.bootstrap_<nom-du-projet>.state` (ou dans le répertoire de sauvegarde
+personnalisé) bloque toute nouvelle tentative automatique. Vérifiez les logs,
+l'exécution Airflow et l'état de la base,
+terminez ou restaurez manuellement si nécessaire, puis supprimez ce marqueur
+avant de relancer Compose. Une base partiellement remplie n'est pas effacée
+automatiquement. Ne lancez pas d'autres DAGs pendant l'initialisation.
 
 ## Lancer et suivre un DAG
 
@@ -138,9 +181,9 @@ dbt complet et enfin la sauvegarde. Le build ne démarre que si tous les imports
 réussissent ; la sauvegarde ne démarre que si le build réussit. Les imports
 restent limités à deux tâches en parallèle.
 
-Il est manuel : le démarrage de Docker ne le déclenche pas automatiquement et
-ne restaure pas automatiquement une sauvegarde. Ne lancez pas d'autres DAGs
-d'ingestion, de build ou de sauvegarde simultanément : le pool limite les
+Il peut être lancé manuellement et est aussi utilisé par l'initialisation
+automatique lorsqu'aucune sauvegarde n'est disponible. Ne lancez pas d'autres
+DAGs d'ingestion, de build ou de sauvegarde simultanément : le pool limite les
 écritures concurrentes, mais ne verrouille pas le pipeline entre ses étapes.
 
 Ce pipeline respecte les modes des configurations. Notamment, si les tables
@@ -243,8 +286,11 @@ Pour arrêter uniquement Airflow, sans effacer de volumes ni arrêter PostGIS
 ou GeoServer :
 
 ```bash
-sh docker/compose.sh --profile airflow stop airflow-api airflow-scheduler airflow-dag-processor airflow-triggerer
+sh docker/compose.sh stop bootstrap airflow-api airflow-scheduler airflow-dag-processor airflow-triggerer
 ```
+
+Interrompre `bootstrap` pendant une initialisation laisse le marqueur décrit
+ci-dessus ; une ingestion en cours peut laisser des données partielles.
 
 ## Références
 

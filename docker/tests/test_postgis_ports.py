@@ -37,6 +37,8 @@ class PostgisPortTests(unittest.TestCase):
                     str(env_file),
                     "-f",
                     str(root / "docker-compose.yml"),
+                    "--profile",
+                    "tools",
                     "config",
                     "--format",
                     "json",
