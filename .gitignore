@@ -221,6 +221,7 @@ __marimo__/
 
 # Data files
 data/
+backups/
 
 # Visual Studio
 .vs/

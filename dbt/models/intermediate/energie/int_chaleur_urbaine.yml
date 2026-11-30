@@ -13,12 +13,12 @@ models:
       - type: primary_key
         columns: [id]
       - type: foreign_key
-        columns: [iris_id]
-        to: ref('int_iris')
-        to_columns: [id]
-      - type: foreign_key
         columns: [ban_id]
         to: ref('int_ban')
+        to_columns: [id]
+      - type: foreign_key
+        columns: [iris_id]
+        to: ref('int_iris')
         to_columns: [id]
 
     columns:

@@ -210,7 +210,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "geoalchemy2", specifier = ">=0.20.0,<0.21" },
-    { name = "geodatalab-ingestion", git = "https://github.com/bdaniere/GeoDataLab-Ingestion.git?tag=v0.3.0" },
+    { name = "geodatalab-ingestion", git = "https://github.com/bdaniere/GeoDataLab-Ingestion.git?tag=v0.3.1" },
     { name = "geopandas", specifier = ">=1.1.4,<2" },
     { name = "pandas", specifier = ">=3.1.0,<4" },
     { name = "psycopg2-binary", specifier = ">=2.9.13,<3" },
@@ -227,7 +227,7 @@ dev = [{ name = "pytest", specifier = ">=9.2.0,<10.0.0" }]
 [[package]]
 name = "geodatalab-ingestion"
 version = "0.1.0"
-source = { git = "https://github.com/bdaniere/GeoDataLab-Ingestion.git?tag=v0.3.0#44f96f25990d416581bcbf705c65ebe979496cba" }
+source = { git = "https://github.com/bdaniere/GeoDataLab-Ingestion.git?tag=v0.3.1#7de96ba166f7433095739f5a2030ada71e426fb3" }
 dependencies = [
     { name = "geoalchemy2" },
     { name = "geopandas" },

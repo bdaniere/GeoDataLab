@@ -25,7 +25,7 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-geodatalab-ingestion = { git = "https://github.com/bdaniere/GeoDataLab-Ingestion.git", tag = "v0.3.0" }
+geodatalab-ingestion = { git = "https://github.com/bdaniere/GeoDataLab-Ingestion.git", tag = "v0.3.1" }
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]

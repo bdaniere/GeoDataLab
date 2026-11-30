@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -16,14 +17,16 @@ if not os.environ.get("POSTGRES_HOST"):
     )
 
 
-def load_configuration(config_path: Path) -> dict:
+def load_configuration(config_path: Path, expected_sha256: str | None = None) -> dict:
     """Load ingestion configuration from a JSON file."""
 
     if not config_path.is_file():
         raise FileNotFoundError(f"Configuration file not found: {config_path}")
 
-    with config_path.open("r", encoding="utf-8") as file:
-        return json.load(file)
+    content = config_path.read_bytes()
+    if expected_sha256 and hashlib.sha256(content).hexdigest() != expected_sha256:
+        raise ValueError(f"Configuration changed since DAG parsing: {config_path}")
+    return json.loads(content)
 
 
 def build_source(source_configuration: dict):
@@ -81,14 +84,18 @@ def main() -> int:
     parser.add_argument(
         "--config",
         type=Path,
-        default=Path(__file__).parent / "config" / "ingestion.json",
+        default=Path(__file__).parent / "config" / "consommation_froid_chaud_iris_2025.json",
         help="Path to the ingestion configuration file.",
+    )
+    parser.add_argument(
+        "--config-sha256",
+        help="Expected SHA-256 of the configuration file.",
     )
 
     args = parser.parse_args()
 
     try:
-        configuration = load_configuration(args.config)
+        configuration = load_configuration(args.config, args.config_sha256)
 
         source = build_source(configuration["source"])
         destination = build_destination(configuration["destination"])

@@ -11,11 +11,6 @@ models:
         columns: [id]
 
       - type: foreign_key
-        columns: [parcelle_id]
-        to: ref('int_parcelles')
-        to_columns: [id]
-
-      - type: foreign_key
         columns: [commune_id]
         to: ref('int_communes')
         to_columns: [id]
@@ -28,6 +23,11 @@ models:
       - type: foreign_key
         columns: [iris_id]
         to: ref('int_iris')
+        to_columns: [id]
+
+      - type: foreign_key
+        columns: [parcelle_id]
+        to: ref('int_parcelles')
         to_columns: [id]
 
     columns:
