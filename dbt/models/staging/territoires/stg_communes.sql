@@ -32,8 +32,9 @@ corrected AS (
         CAST(population AS INTEGER) AS population,
         CAST(epci_id AS VARCHAR(9)) AS epci_id,
         epci,
-                 CAST(CASE
+        CAST(CASE
              WHEN id != insee THEN 'arrondissement'
+             ELSE 'commune'
          END AS VARCHAR(14)) AS type_commune,
         CAST(NOW() AS TIMESTAMP) AS created_at,
         CAST(NOW() AS TIMESTAMP) AS updated_at,
