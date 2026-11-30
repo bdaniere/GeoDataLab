@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GeoDataLab - Aperçu GeoServer</title>
+  <link rel="stylesheet" href="http://localhost:8080/geoserver/openlayers3/ol.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px system-ui, sans-serif; color: #243746; }
+    main { display: flex; height: 100vh; }
+    aside { width: 300px; padding: 20px; overflow-y: auto; background: #f5f7fa; }
+    h1 { font-size: 21px; margin-top: 0; }
+    h2 { font-size: 16px; margin-top: 24px; }
+    label { display: block; margin: 12px 0; }
+    small { display: block; margin: 4px 0 0 24px; color: #526578; }
+    button { padding: 9px; margin: 4px 0; cursor: pointer; }
+    #map { flex: 1; min-width: 0; background: #fff; }
+    #errors { color: #a32121; overflow-wrap: anywhere; }
+    #scale { font-weight: bold; }
+    @media (max-width: 600px) {
+      main { flex-direction: column; }
+      aside { width: 100%; max-height: 40vh; }
+      #map { min-height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <aside>
+      <h1>Aperçu GeoServer</h1>
+      <p>Rhône et Métropole de Lyon. Couches WMS, sans fond de carte externe.</p>
+      <button id="territory" type="button">Tout le territoire</button>
+      <button id="lyon" type="button">Zoom sur Lyon</button>
+      <h2>Territoires</h2>
+      <label><input type="checkbox" data-layer="communes" checked> Communes</label>
+      <label><input type="checkbox" data-layer="epci"> EPCI</label>
+      <label><input type="checkbox" data-layer="iris"> IRIS
+        <small>Visible en dessous de 1:400 000</small>
+      </label>
+      <h2>Cadastre et bâti</h2>
+      <label><input type="checkbox" data-layer="parcelles"> Parcelles
+        <small>Visible en dessous de 1:50 000</small>
+      </label>
+      <label><input type="checkbox" data-layer="batiments"> Bâtiments
+        <small>Visible en dessous de 1:25 000</small>
+      </label>
+      <p id="scale" aria-live="polite"></p>
+      <p>Une couche peut être cochée mais masquée par son style : zoomez pour la voir.</p>
+      <div id="errors" role="alert"></div>
+      <p><a href="http://localhost:8080/geoserver/web/" target="_blank" rel="noopener">Administration GeoServer</a></p>
+    </aside>
+    <div id="map" aria-label="Carte des données GeoServer"></div>
+  </main>
+  <script src="http://localhost:8080/geoserver/openlayers3/ol.js"></script>
+  <script>
+    if (typeof ol === "undefined") {
+      document.getElementById("errors").textContent =
+        "OpenLayers est inaccessible. Vérifiez que GeoServer fonctionne sur http://localhost:8080.";
+    } else {
+      const errors = new Map();
+      function showErrors() {
+        document.getElementById("errors").textContent = Array.from(errors.values()).join(" ");
+      }
+      const layers = new Map();
+      for (const name of ["communes", "epci", "iris", "parcelles", "batiments"]) {
+        const source = new ol.source.ImageWMS({
+          url: "http://localhost:8080/geoserver/geodatalab/wms",
+          params: {
+            LAYERS: "geodatalab:" + name,
+            STYLES: "",
+            VERSION: "1.1.1",
+            FORMAT: "image/png",
+            TRANSPARENT: true,
+            EXCEPTIONS: "application/vnd.ogc.se_xml"
+          },
+          ratio: 1,
+          serverType: "geoserver"
+        });
+        source.on("imageloaderror", function () {
+          errors.set(name, "Échec du chargement de " + name + ". Consultez les logs GeoServer.");
+          showErrors();
+        });
+        source.on("imageloadend", function () {
+          errors.delete(name);
+          showErrors();
+        });
+        layers.set(name, new ol.layer.Image({ source: source, visible: name === "communes" }));
+      }
+      const view = new ol.View({ center: ol.proj.fromLonLat([4.8357, 45.764]), zoom: 10 });
+      const map = new ol.Map({
+        target: "map",
+        layers: Array.from(layers.values()),
+        view: view,
+        controls: ol.control.defaults().extend([new ol.control.ScaleLine()])
+      });
+      document.querySelectorAll("[data-layer]").forEach(function (input) {
+        input.addEventListener("change", function () {
+          layers.get(input.dataset.layer).setVisible(input.checked);
+          if (!input.checked) {
+            errors.delete(input.dataset.layer);
+            showErrors();
+          }
+        });
+      });
+      function fitTerritory() {
+        view.fit(
+          ol.proj.transformExtent([4.23, 45.42, 5.19, 46.32], "EPSG:4326", "EPSG:3857"),
+          map.getSize(),
+          { padding: [20, 20, 20, 20] }
+        );
+      }
+      document.getElementById("territory").addEventListener("click", fitTerritory);
+      document.getElementById("lyon").addEventListener("click", function () {
+        view.setCenter(ol.proj.fromLonLat([4.8357, 45.764]));
+        view.setZoom(17);
+      });
+      function updateScale() {
+        const scale = view.getResolution() / 0.00028;
+        document.getElementById("scale").textContent =
+          "Échelle WMS : 1:" + Math.round(scale).toLocaleString("fr-FR");
+      }
+      view.on("change:resolution", updateScale);
+      fitTerritory();
+      updateScale();
+    }
+  </script>
+</body>
+</html>
