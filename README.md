@@ -57,6 +57,46 @@ Cette liste est indicative et sera affinée en fonction de la disponibilité des
 
 - Python.
 
+### Arrêter la plateforme avec une sauvegarde
+
+Depuis la racine du dépôt :
+
+```bash
+sh docker/stop.sh
+```
+
+Cette commande sauvegarde la base métier dans `backups/` (ou
+`GEODATALAB_BACKUP_DIR`), vérifie l'index de l'archive avec `pg_restore --list`,
+puis arrête les services Compose de GeoDataLab, y compris le profil `tools`.
+Si la sauvegarde échoue, aucun arrêt n'est lancé. Terminez les ingestions,
+builds dbt et autres écritures avant de l'utiliser : le dump représente un
+instantané, pas les modifications effectuées après son début.
+
+Les conteneurs et volumes sont conservés, notamment les données PostGIS,
+la configuration GeoServer et les métadonnées Airflow. Le dump ne contient
+que la base métier ; sa vérification d'index ne remplace pas un
+[essai de restauration](airflow/README.md#backup_database).
+Copiez les sauvegardes sur un autre support pour vous protéger d'une perte du disque.
+
+Les arrêts directs via Docker, Compose ou l'interface Docker ne déclenchent
+pas cette sauvegarde : utilisez cette commande. N'utilisez pas `down -v`,
+qui supprime les volumes.
+
+Pour redémarrer uniquement PostGIS et GeoServer, sans lancer Airflow ni le bootstrap :
+
+```bash
+sh docker/compose.sh start postgis geoserver
+```
+
+Seuls les ports publiés sur l'hôte peuvent entrer en conflit avec un autre
+projet : PostGIS utilise `POSTGRES_PORT` (5432 par défaut), GeoServer 8080,
+Airflow `AIRFLOW_PORT` (8082 par défaut) et dbt 8081 lorsqu'il tourne.
+Les ports internes peuvent être identiques sur des réseaux Docker distincts.
+L'arrêt libère les ports publiés par ces services, mais ne touche pas aux
+autres projets ni aux clusters Kubernetes locaux, dont Airbyte.
+Deux projets actifs doivent aussi utiliser des noms de projet Compose et
+des noms de conteneur distincts ; GeoDataLab fixe actuellement `dbt` et `ingestion`.
+
 ### Transformation et qualité
 
 - SQL.
